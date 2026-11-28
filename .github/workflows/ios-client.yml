@@ -1,0 +1,45 @@
+name: iOS 拍摄客户端（免费侧载包）
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+      - name: 解压完整客户端源码
+        working-directory: .
+        run: |
+          mkdir -p client
+          unzip -q BookCapture-source.zip -d client
+      - name: 安装 XcodeGen 并生成工程
+        run: |
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          cd ios
+          xcodegen generate
+      - name: 构建并运行模拟器测试
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; d=json.load(sys.stdin); print(next(x["udid"] for key,group in d["devices"].items() if "iOS" in key for x in group if x["name"].startswith("iPhone")))')
+          xcodebuild -project ios/BookCapture.xcodeproj -scheme BookCapture -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath ios/build-simulator CODE_SIGNING_ALLOWED=NO test
+      - name: 编译 iPhone 真机版本（无需开发者证书）
+        run: |
+          xcodebuild -project ios/BookCapture.xcodeproj -scheme BookCapture -configuration Release -destination 'generic/platform=iOS' -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          mkdir -p ios/package/Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/BookCapture.app ios/package/Payload/
+          cd ios/package
+          zip -qr ../BookCapture-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BookCapture-unsigned-iOS17.2
+          path: client/ios/BookCapture-unsigned.ipa
+          retention-days: 7
