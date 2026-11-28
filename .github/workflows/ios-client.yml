@@ -30,7 +30,13 @@ jobs:
         run: |
           set -euo pipefail
           DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; d=json.load(sys.stdin); print(next(x["udid"] for key,group in d["devices"].items() if "iOS" in key for x in group if x["name"].startswith("iPhone")))')
-          xcodebuild -project ios/BookCapture.xcodeproj -scheme BookCapture -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath ios/build-simulator CODE_SIGNING_ALLOWED=NO test
+          xcodebuild -project ios/BookCapture.xcodeproj -scheme BookCapture -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath ios/build-simulator -resultBundlePath ios/TestResults.xcresult CODE_SIGNING_ALLOWED=NO test
+      - name: 导出模拟器界面截图
+        if: always()
+        run: |
+          if [ -d ios/TestResults.xcresult ]; then
+            xcrun xcresulttool export attachments --path ios/TestResults.xcresult --output-path ios/UI-previews
+          fi
       - name: 编译 iPhone 真机版本（无需开发者证书）
         run: |
           xcodebuild -project ios/BookCapture.xcodeproj -scheme BookCapture -configuration Release -destination 'generic/platform=iOS' -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
@@ -41,5 +47,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: BookCapture-unsigned-iOS17.2
-          path: client/ios/BookCapture-unsigned.ipa
+          path: |
+            client/ios/BookCapture-unsigned.ipa
+            client/ios/UI-previews
           retention-days: 7
